@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import {
   confirmPasswordReset,
@@ -25,74 +25,80 @@ import { Alert, AlertDescription } from "../../components/ui/alert";
 import { AlertTriangle, CheckCircle } from "lucide-react";
 
 // Define validation schema with Zod
-const resetConfirmSchema = z
+const resetPasswordSchema = z
   .object({
-    password: z.string().min(8, "Password must be at least 8 characters"),
-    confirmPassword: z
+    password: z
       .string()
-      .min(8, "Password must be at least 8 characters"),
+      .min(8, "Password must be at least 8 characters")
+      .regex(
+        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/,
+        "Password must contain at least one uppercase letter, one lowercase letter, one number and one special character"
+      ),
+    confirmPassword: z.string().min(1, "Confirm password is required"),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
+    message: "Passwords don't match",
     path: ["confirmPassword"],
   });
 
-type ResetConfirmFormData = z.infer<typeof resetConfirmSchema>;
+type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 const PasswordResetConfirmPage = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [token, setToken] = useState<string | null>(null);
+
   const { isLoading, error, passwordResetSuccess } = useAppSelector(
     (state) => state.auth
   );
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+
+  // Extract token from URL query parameters
+  useEffect(() => {
+    const queryParams = new URLSearchParams(location.search);
+    const tokenFromQuery = queryParams.get("token");
+
+    if (tokenFromQuery) {
+      setToken(tokenFromQuery);
+    } else {
+      // Redirect if no token is provided
+      navigate("/password-reset", { replace: true });
+    }
+  }, [location.search, navigate]);
 
   // Initialize React Hook Form with Zod validation
   const {
     register,
     handleSubmit,
     formState: { errors },
-    setError,
-  } = useForm<ResetConfirmFormData>({
-    resolver: zodResolver(resetConfirmSchema),
+  } = useForm<ResetPasswordFormData>({
+    resolver: zodResolver(resetPasswordSchema),
     defaultValues: {
       password: "",
       confirmPassword: "",
     },
   });
 
-  // If no token is provided, show an error
+  // Reset the passwordResetSuccess state when component unmounts
   useEffect(() => {
-    if (!token) {
-      setError("root", {
-        type: "manual",
-        message: "Invalid or missing reset token",
-      });
-    }
-  }, [token, setError]);
+    return () => {
+      dispatch(resetPasswordResetSuccess());
+    };
+  }, [dispatch]);
 
-  // If password reset was successful, redirect to login after a delay
-  useEffect(() => {
-    if (passwordResetSuccess) {
-      const timer = setTimeout(() => {
-        dispatch(resetPasswordResetSuccess());
-        navigate("/login");
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [passwordResetSuccess, dispatch, navigate]);
-
-  const onSubmit = async (data: ResetConfirmFormData) => {
+  const onSubmit = async (data: ResetPasswordFormData) => {
     if (isLoading || !token) return;
 
     // Clear any previous errors
     dispatch(clearError());
 
     try {
-      // Dispatch password reset confirmation action
+      // Dispatch password reset action with token and new password
       await dispatch(
-        confirmPasswordReset({ token, newPassword: data.password })
+        confirmPasswordReset({
+          token,
+          newPassword: data.password,
+        })
       ).unwrap();
     } catch (_) {
       // Error is handled by the auth slice
@@ -108,8 +114,8 @@ const PasswordResetConfirmPage = () => {
           </CardTitle>
           <CardDescription>
             {passwordResetSuccess
-              ? "Your password has been reset successfully."
-              : "Enter your new password below."}
+              ? "Your password has been reset successfully"
+              : "Enter your new password below"}
           </CardDescription>
         </CardHeader>
 
@@ -119,12 +125,13 @@ const PasswordResetConfirmPage = () => {
               <Alert className="border-green-500 bg-green-50 text-green-700">
                 <CheckCircle className="h-4 w-4 text-green-500" />
                 <AlertDescription>
-                  Password has been reset successfully. Redirecting to login...
+                  Your password has been reset successfully. You can now log in
+                  with your new password.
                 </AlertDescription>
               </Alert>
 
               <Button asChild className="w-full">
-                <Link to="/login">Back to Login</Link>
+                <Link to="/login">Go to Login</Link>
               </Button>
             </div>
           ) : (
@@ -136,47 +143,34 @@ const PasswordResetConfirmPage = () => {
                 </Alert>
               )}
 
-              {errors.root && (
-                <Alert variant="destructive">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{errors.root.message}</AlertDescription>
-                </Alert>
-              )}
+              <div className="space-y-2">
+                <Label htmlFor="password">New Password</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="Enter new password"
+                  {...register("password")}
+                />
+                {errors.password && (
+                  <p className="text-sm text-red-600">
+                    {errors.password.message}
+                  </p>
+                )}
+              </div>
 
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="password">New Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="New password"
-                    autoComplete="new-password"
-                    disabled={!token}
-                    {...register("password")}
-                  />
-                  {errors.password && (
-                    <p className="text-sm text-red-600">
-                      {errors.password.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    placeholder="Confirm new password"
-                    autoComplete="new-password"
-                    disabled={!token}
-                    {...register("confirmPassword")}
-                  />
-                  {errors.confirmPassword && (
-                    <p className="text-sm text-red-600">
-                      {errors.confirmPassword.message}
-                    </p>
-                  )}
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="confirmPassword">Confirm Password</Label>
+                <Input
+                  id="confirmPassword"
+                  type="password"
+                  placeholder="Confirm new password"
+                  {...register("confirmPassword")}
+                />
+                {errors.confirmPassword && (
+                  <p className="text-sm text-red-600">
+                    {errors.confirmPassword.message}
+                  </p>
+                )}
               </div>
 
               <Button
@@ -187,7 +181,7 @@ const PasswordResetConfirmPage = () => {
                 {isLoading ? "Resetting..." : "Reset Password"}
               </Button>
 
-              <div className="flex items-center justify-center">
+              <div className="text-center">
                 <Link
                   to="/login"
                   className="text-sm font-medium text-primary hover:underline"
