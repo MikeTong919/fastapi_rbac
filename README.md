@@ -1,5 +1,7 @@
 # FastAPI RBAC - User Management Microservice
 
+> **Credit:** This repository is a copy of [mnaimfaizy/fastapi_rbac](https://github.com/mnaimfaizy/fastapi_rbac). All credit for the original work goes to its authors and contributors.
+
 <p align="center">
   <img src="docs/assets/logo_with_background.png" alt="FastAPI RBAC Logo" width="100%">
 </p>
@@ -63,10 +65,10 @@ All documentation has been organized for easy navigation:
 
 Utility scripts are organized by purpose in the [`scripts/`](scripts/) directory:
 
-- **Development**: [`scripts/dev/`](scripts/dev/) - Local development helpers
+- **Development**: [`scripts/development/`](scripts/development/) - Local development helpers
 - **Docker**: [`scripts/docker/`](scripts/docker/) - Container operations & production builds
 - **Deployment**: [`scripts/deployment/`](scripts/deployment/) - Release and deployment
-- **Database**: [`scripts/database/`](scripts/database/) - Database management
+- **Database**: [`scripts/development/database/`](scripts/development/database/) - Database management
 
 ## ✨ Key Features
 
